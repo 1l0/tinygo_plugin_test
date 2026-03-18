@@ -19,11 +19,14 @@ type NostrEvent struct {
 
 // Plugin はロード済みWasmプラグインを表す
 type Plugin struct {
-	onEvent   js.Value
-	resultPtr js.Value
-	resultLen js.Value
-	alloc     js.Value
-	memory    js.Value
+	onEvent        js.Value
+	resultPtr      js.Value
+	resultLen      js.Value
+	alloc          js.Value
+	memory         js.Value
+	fetchResultPtr js.Value  // plugin_2用: fetch結果バッファのptr
+	fetchResultCap js.Value  // plugin_2用: fetch結果バッファの容量
+	funcs          []js.Func // Releaseが必要なFuncを保持
 }
 
 var plugins []*Plugin
@@ -111,8 +114,71 @@ func handleLoadPlugin(msg js.Value) {
 	wasiStub.Set("args_get", noop)
 	wasiStub.Set("random_get", randomGetFn)
 
+	// env.host_fetch: pluginからの同期fetch要求を処理する
+	// Worker内では XMLHttpRequest の同期モードが使える
+	hostFetchFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if instanceExports.IsUndefined() || len(args) < 2 {
+			return js.ValueOf(0)
+		}
+		urlPtr := args[0].Int()
+		urlLen := args[1].Int()
+
+		// URLをpluginメモリから読み出す
+		urlBuf := make([]byte, urlLen)
+		urlMem := js.Global().Get("Uint8Array").New(
+			instanceExports.Get("memory").Get("buffer"),
+			urlPtr,
+			urlLen,
+		)
+		js.CopyBytesToGo(urlBuf, urlMem)
+		url := string(urlBuf)
+
+		fmt.Printf("[host] host_fetch: %s\n", url)
+
+		// 同期XHR（Workerでのみ使用可能）
+		xhr := js.Global().Get("XMLHttpRequest").New()
+		xhr.Call("open", "GET", url, false) // false = 同期
+		xhr.Call("send")
+
+		status := xhr.Get("status").Int()
+		if status < 200 || status >= 300 {
+			fmt.Printf("[host] host_fetch: HTTP %d\n", status)
+			return js.ValueOf(0)
+		}
+
+		body := xhr.Get("responseText").String()
+		bodyBytes := []byte(body)
+
+		// fetch_result_ptr/capが存在するか確認
+		fetchPtr := instanceExports.Get("fetch_result_ptr")
+		fetchCap := instanceExports.Get("fetch_result_cap")
+		if fetchPtr.IsUndefined() || fetchCap.IsUndefined() {
+			return js.ValueOf(0)
+		}
+
+		cap := fetchCap.Invoke().Int()
+		if len(bodyBytes) > cap {
+			bodyBytes = bodyBytes[:cap]
+		}
+
+		ptr := fetchPtr.Invoke().Int()
+		dstMem := js.Global().Get("Uint8Array").New(
+			instanceExports.Get("memory").Get("buffer"),
+			ptr,
+			len(bodyBytes),
+		)
+		js.CopyBytesToJS(dstMem, bodyBytes)
+
+		fmt.Printf("[host] host_fetch: wrote %d bytes\n", len(bodyBytes))
+		return js.ValueOf(len(bodyBytes))
+	})
+
+	envStub := js.Global().Get("Object").New()
+	envStub.Set("host_fetch", hostFetchFn)
+
 	importObj := js.Global().Get("Object").New()
 	importObj.Set("wasi_snapshot_preview1", wasiStub)
+	importObj.Set("env", envStub)
 
 	thenFn := js.FuncOf(func(this js.Value, args []js.Value) any {
 		result := args[0]
@@ -127,6 +193,7 @@ func handleLoadPlugin(msg js.Value) {
 			resultPtr: exports.Get("result_ptr"),
 			resultLen: exports.Get("result_len"),
 			memory:    exports.Get("memory"),
+			funcs:     []js.Func{hostFetchFn},
 		}
 		resultCh <- p
 		return nil
@@ -155,6 +222,7 @@ func handleLoadPlugin(msg js.Value) {
 		noop.Release()
 		randomGetFn.Release()
 		clockTimeGetFn.Release()
+		// hostFetchFn は p.funcs に保持済みのためここではReleaseしない
 		fmt.Println("[host] plugin loaded successfully")
 		js.Global().Call("postMessage", js.ValueOf(map[string]any{
 			"type":  "load_plugin_ok",
@@ -166,6 +234,7 @@ func handleLoadPlugin(msg js.Value) {
 		noop.Release()
 		randomGetFn.Release()
 		clockTimeGetFn.Release()
+		hostFetchFn.Release()
 		fmt.Println("[host] plugin load error:", errMsg)
 		js.Global().Call("postMessage", js.ValueOf(map[string]any{
 			"type":  "load_plugin_error",
