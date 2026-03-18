@@ -65,17 +65,61 @@ func handleLoadPlugin(msg js.Value) {
 
 	fmt.Printf("[host] loading plugin, size=%d bytes\n", length)
 
-	// JS側でインスタンス化するためのPromiseチェーン
 	resultCh := make(chan *Plugin, 1)
 	errCh := make(chan string, 1)
 
 	jsBytes := js.Global().Get("Uint8Array").New(length)
 	js.CopyBytesToJS(jsBytes, wasmBytes)
 
+	var instanceExports js.Value
+
+	noop := js.FuncOf(func(this js.Value, args []js.Value) any { return js.ValueOf(0) })
+
+	randomGetFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if instanceExports.IsUndefined() {
+			return js.ValueOf(0)
+		}
+		mem := js.Global().Get("Uint8Array").New(
+			instanceExports.Get("memory").Get("buffer"),
+			args[0].Int(),
+			args[1].Int(),
+		)
+		js.Global().Get("crypto").Call("getRandomValues", mem)
+		return js.ValueOf(0)
+	})
+
+	// clock_time_get: clockid, precision, retptr -> errno
+	// retptrにnanosecondを書き込む
+	clockTimeGetFn := js.FuncOf(func(this js.Value, args []js.Value) any {
+		if instanceExports.IsUndefined() || len(args) < 3 {
+			return js.ValueOf(0)
+		}
+		retPtr := args[2].Int()
+		nowMs := js.Global().Get("Date").New().Call("getTime").Int()
+		nowNsLo := (nowMs * 1_000_000) & 0x7FFFFFFF
+		mem := js.Global().Get("DataView").New(instanceExports.Get("memory").Get("buffer"))
+		mem.Call("setUint32", retPtr, nowNsLo, true)
+		mem.Call("setUint32", retPtr+4, 0, true)
+		return js.ValueOf(0)
+	})
+
+	wasiStub := js.Global().Get("Object").New()
+	wasiStub.Set("fd_write", noop)
+	wasiStub.Set("proc_exit", noop)
+	wasiStub.Set("clock_time_get", clockTimeGetFn)
+	wasiStub.Set("args_sizes_get", noop)
+	wasiStub.Set("args_get", noop)
+	wasiStub.Set("random_get", randomGetFn)
+
+	importObj := js.Global().Get("Object").New()
+	importObj.Set("wasi_snapshot_preview1", wasiStub)
+
 	thenFn := js.FuncOf(func(this js.Value, args []js.Value) any {
 		result := args[0]
 		instance := result.Get("instance")
 		exports := instance.Get("exports")
+
+		instanceExports = exports
 
 		p := &Plugin{
 			alloc:     exports.Get("alloc"),
@@ -89,11 +133,17 @@ func handleLoadPlugin(msg js.Value) {
 	})
 
 	catchFn := js.FuncOf(func(this js.Value, args []js.Value) any {
-		errCh <- args[0].String()
+		e := args[0]
+		msg := e.Get("message")
+		if msg.IsUndefined() {
+			errCh <- e.String()
+		} else {
+			errCh <- msg.String()
+		}
 		return nil
 	})
 
-	js.Global().Get("WebAssembly").Call("instantiate", jsBytes, js.Undefined()).
+	js.Global().Get("WebAssembly").Call("instantiate", jsBytes, importObj).
 		Call("then", thenFn).
 		Call("catch", catchFn)
 
@@ -102,6 +152,9 @@ func handleLoadPlugin(msg js.Value) {
 		plugins = append(plugins, p)
 		thenFn.Release()
 		catchFn.Release()
+		noop.Release()
+		randomGetFn.Release()
+		clockTimeGetFn.Release()
 		fmt.Println("[host] plugin loaded successfully")
 		js.Global().Call("postMessage", js.ValueOf(map[string]any{
 			"type":  "load_plugin_ok",
@@ -110,6 +163,9 @@ func handleLoadPlugin(msg js.Value) {
 	case errMsg := <-errCh:
 		thenFn.Release()
 		catchFn.Release()
+		noop.Release()
+		randomGetFn.Release()
+		clockTimeGetFn.Release()
 		fmt.Println("[host] plugin load error:", errMsg)
 		js.Global().Call("postMessage", js.ValueOf(map[string]any{
 			"type":  "load_plugin_error",

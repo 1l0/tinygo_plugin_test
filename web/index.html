@@ -486,8 +486,47 @@ function setStatus(state, text) {
 function initWorker() {
   if (worker) worker.terminate();
   worker = new Worker('worker.js');
-  hostReady = true;
-  // sendBtn.disabled = false;
+  hostReady = false;
+
+  worker.onmessage = (e) => {
+    const msg = e.data;
+    switch (msg.type) {
+      case 'ready':
+        hostReady = true;
+        setStatus('ready', 'Host ready');
+        log('ok', 'HOST', 'host.wasm ready');
+        break;
+      case 'load_plugin_ok':
+        setStatus('ready', `Plugin[${msg.index}] loaded`);
+        sendBtn.disabled = false;
+        log('ok', 'HOST', `Plugin[${msg.index}] loaded successfully`);
+        break;
+      case 'load_plugin_error':
+        log('err', 'HOST', 'Plugin load error: ' + msg.error);
+        break;
+      case 'on_event_ok': {
+        let parsed;
+        try { parsed = JSON.parse(msg.event); } catch (_) { parsed = msg.event; }
+        log('ok', 'RESULT', 'Pipeline result:', parsed);
+        break;
+      }
+      case 'on_event_error':
+        log('err', 'HOST', 'on_event error: ' + msg.error);
+        break;
+      case 'init_host_error':
+        setStatus('error', 'host.wasm load failed');
+        log('err', 'HOST', 'host.wasm load failed: ' + msg.error);
+        break;
+      default:
+        // TinyGoのfmt.Printlnはconsole.logに出るので、ここには来ない
+        log('host', 'HOST', JSON.stringify(msg));
+    }
+  };
+
+  worker.onerror = (e) => {
+    setStatus('error', 'Worker error');
+    log('err', 'WORKER', e.message);
+  };
 }
 
 // ─── Mock mode ───────────────────────────────────────────────────────────────
@@ -589,7 +628,7 @@ function loadPreset(name) {
 }
 
 // ─── Drag & drop ─────────────────────────────────────────────────────────────
-['hostDrop', 'pluginDrop'].forEach(id => {
+['pluginDrop'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragover'); });
   el.addEventListener('dragleave', () => el.classList.remove('dragover'));

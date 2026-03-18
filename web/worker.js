@@ -9,30 +9,15 @@
 
 importScripts('wasm_exec.js');  // TinyGo版のwasm_exec.js（通常GoのものはNG）
 
-go = new Go();  // wasm_exec.jsで定義されるグローバル
+const go = new Go();  // wasm_exec.jsで定義されるグローバル
 
-fetch("host.wasm").then((resp) => resp.arrayBuffer())
-.then((bytes) => WebAssembly.instantiate(bytes, go.importObject))
-.then((result) => go.run(result.instance));
-
-
-// メインスレッドからのメッセージを受け取る
-self.onmessage = async (e) => {
-  const msg = e.data;
-
-  if (msg.type === 'init_host') {
-    try {
-      await initHost(msg.wasm);
-      // host側のmain()がpostMessage({ type: 'ready' })を送るので
-      // ここでは何もしない（host側からのメッセージがメインスレッドに届く）
-    } catch (err) {
-      self.postMessage({ type: 'init_host_error', error: err.toString() });
-    }
-    return;
-  }
-
-  // host.wasmが動いていればTinyGoのonmessageハンドラが直接受け取る
-  // （TinyGoがjs.Global().Set("onmessage", ...)で上書きするため、
-  //  ここには到達しない）
-  console.warn('[worker.js] Unhandled message before host ready:', msg.type);
-};
+// host.wasmを起動する。go.run()が完了するとTinyGoのmain()が走り、
+// js.Global().Set("onmessage", ...) でWorkerのonmessageが上書きされる。
+// そのためここではself.onmessageを定義しない。
+fetch("host.wasm")
+  .then((resp) => resp.arrayBuffer())
+  .then((bytes) => WebAssembly.instantiate(bytes, go.importObject))
+  .then((result) => go.run(result.instance))
+  .catch((err) => {
+    self.postMessage({ type: 'init_host_error', error: err.toString() });
+  });
