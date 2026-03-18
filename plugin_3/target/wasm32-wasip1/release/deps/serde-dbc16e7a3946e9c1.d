@@ -1,0 +1,14 @@
+/Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/deps/serde-dbc16e7a3946e9c1.d: /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/build/serde-568c92806f0ede38/out/private.rs
+
+/Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/deps/libserde-dbc16e7a3946e9c1.rlib: /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/build/serde-568c92806f0ede38/out/private.rs
+
+/Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/deps/libserde-dbc16e7a3946e9c1.rmeta: /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/build/serde-568c92806f0ede38/out/private.rs
+
+/Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs:
+/Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs:
+/Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs:
+/Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs:
+/Users/rs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs:
+/Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/build/serde-568c92806f0ede38/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/rs/Code/src/github.com/1l0/tinygo_plugin_test/plugin_3/target/wasm32-wasip1/release/build/serde-568c92806f0ede38/out

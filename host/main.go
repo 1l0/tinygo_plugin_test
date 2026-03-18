@@ -113,6 +113,8 @@ func handleLoadPlugin(msg js.Value) {
 	wasiStub.Set("args_sizes_get", noop)
 	wasiStub.Set("args_get", noop)
 	wasiStub.Set("random_get", randomGetFn)
+	wasiStub.Set("environ_get", noop)
+	wasiStub.Set("environ_sizes_get", noop)
 
 	// env.host_fetch: pluginからの同期fetch要求を処理する
 	// Worker内では XMLHttpRequest の同期モードが使える
