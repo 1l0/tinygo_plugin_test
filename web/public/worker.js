@@ -1,19 +1,35 @@
-// worker.js — TinyGoホスト(host.wasm)をWorkerで動かす
-//
-// 使い方:
-//   1. TinyGo付属の wasm_exec.js を同じディレクトリに置く
-//      場所: $(tinygo env TINYGOROOT)/targets/wasm_exec.js
-//   2. host.wasm をビルド:
-//      tinygo build -o host.wasm -target wasm ./host/
-//   3. index.html から new Worker('worker.js') で起動
+importScripts('wasm_exec.js');  // TinyGo版のwasm_exec.js
 
-importScripts('wasm_exec.js');  // TinyGo版のwasm_exec.js（通常GoのものはNG）
+const go = new Go();
 
-const go = new Go();  // wasm_exec.jsで定義されるグローバル
+// wasi_snapshot_preview1 の Proxy スタブ
+// 未知の関数名でも自動的に noop (return 0) で応答する
+function makeWasiProxy(memory) {
+  return new Proxy({}, {
+    get(_, name) {
+      return (...args) => {
+        // console.debug('[wasi]', name, args);
+        return 0;
+      };
+    }
+  });
+}
 
-// host.wasmを起動する。go.run()が完了するとTinyGoのmain()が走り、
-// js.Global().Set("onmessage", ...) でWorkerのonmessageが上書きされる。
-// そのためここではself.onmessageを定義しない。
+// host (TinyGo) から呼ばれるプラグインinstantiate関数
+// importObjectに wasi_snapshot_preview1 Proxy と env.host_fetch を注入する
+self.instantiate_plugin = function(wasmBytes, hostFetchFn) {
+  const wasiStub = makeWasiProxy();
+
+  const importObject = {
+    wasi_snapshot_preview1: wasiStub,
+    env: {
+      host_fetch: hostFetchFn,
+    },
+  };
+
+  return WebAssembly.instantiate(wasmBytes, importObject);
+};
+
 fetch("host.wasm")
   .then((resp) => resp.arrayBuffer())
   .then((bytes) => WebAssembly.instantiate(bytes, go.importObject))
