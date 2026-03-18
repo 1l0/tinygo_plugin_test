@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nostr Plugin System — Test Harness</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&display=swap');
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #141414;
+    --border: #2a2a2a;
+    --border-bright: #3d3d3d;
+    --text: #e8e8e8;
+    --muted: #666;
+    --accent: #7fff7f;
+    --accent-dim: #2a4a2a;
+    --warn: #ffaa44;
+    --err: #ff5555;
+    --info: #55aaff;
+    --host-color: #b388ff;
+    --plugin-color: #7fff7f;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  header h1 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+    flex-shrink: 0;
+  }
+  .status-dot.ready { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .status-dot.loading { background: var(--warn); animation: pulse 1s infinite; }
+  .status-dot.error { background: var(--err); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .status-text {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 1px;
+    flex: 1;
+    background: var(--border);
+  }
+
+  .panel {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+  }
+
+  .panel-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .panel-body {
+    padding: 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  /* Controls panel */
+  .section-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .file-drop {
+    border: 1px dashed var(--border-bright);
+    border-radius: 4px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .file-drop:hover, .file-drop.dragover {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .file-drop input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .file-drop-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .file-drop-label span {
+    color: var(--accent);
+  }
+
+  .plugin-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .plugin-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--accent-dim);
+    border: 1px solid #3a5a3a;
+    border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--plugin-color);
+  }
+
+  .plugin-item::before {
+    content: '⬡';
+    font-size: 10px;
+  }
+
+  textarea {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    padding: 10px;
+    resize: vertical;
+    min-height: 120px;
+    width: 100%;
+    line-height: 1.6;
+    transition: border-color 0.2s;
+  }
+  textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  button {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 8px 16px;
+    border: 1px solid;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #000;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #afffaf;
+  }
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--border-bright);
+    color: var(--muted);
+  }
+  .btn-ghost:hover {
+    border-color: var(--text);
+    color: var(--text);
+  }
+
+  /* Log panel */
+  .log-panel {
+    grid-column: 1 / -1;
+  }
+
+  .log {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    line-height: 1.7;
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .log-entry {
+    display: flex;
+    gap: 12px;
+    padding: 3px 0;
+    border-bottom: 1px solid transparent;
+    animation: fadeIn 0.2s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(2px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .log-time {
+    color: var(--muted);
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .log-tag {
+    flex-shrink: 0;
+    width: 60px;
+    text-align: right;
+    font-weight: 600;
+  }
+
+  .log-msg { flex: 1; word-break: break-all; }
+
+  .log-entry.info  .log-tag { color: var(--info); }
+  .log-entry.ok    .log-tag { color: var(--accent); }
+  .log-entry.warn  .log-tag { color: var(--warn); }
+  .log-entry.err   .log-tag { color: var(--err); }
+  .log-entry.host  .log-tag { color: var(--host-color); }
+  .log-entry.plugin .log-tag { color: var(--plugin-color); }
+
+  .log-entry.ok   .log-msg { color: var(--accent); }
+  .log-entry.err  .log-msg { color: var(--err); }
+
+  .json-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 8px 10px;
+    margin-top: 4px;
+    white-space: pre;
+    overflow-x: auto;
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .clear-btn {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px 6px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .clear-btn:hover { color: var(--text); }
+
+  .mock-note {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--warn);
+    padding: 6px 10px;
+    background: #2a1f00;
+    border: 1px solid #4a3800;
+    border-radius: 3px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="status-dot loading" id="statusDot"></div>
+  <h1>Nostr Plugin Test Harness</h1>
+  <span class="status-text" id="statusText">Worker initializing...</span>
+</header>
+
+<div class="layout">
+  <!-- Left: plugin loader -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">Plugin Loader</span>
+    </div>
+    <div class="panel-body">
+
+      <div>
+        <div class="section-label">Load plugin (.wasm)</div>
+        <div class="file-drop" id="pluginDrop">
+          <input type="file" id="pluginFile" accept=".wasm" multiple>
+          <div class="file-drop-label">Drop <span>plugin.wasm</span> here or click</div>
+        </div>
+        <div class="plugin-list" id="pluginList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="mock-note">
+        ⚠ host.wasmが手元にない場合は「Mock Mode」ボタンで疑似動作をテストできます
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-ghost" id="mockBtn">Mock Mode</button>
+        <button class="btn-ghost" id="clearPluginsBtn">Clear Plugins</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: event sender -->
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">Event Sender</span>
+    </div>
+    <div class="panel-body">
+      <div>
+        <div class="section-label">Nostr Event JSON</div>
+        <textarea id="eventInput" spellcheck="false">{
+  "id": "abc123",
+  "pubkey": "npub1test",
+  "kind": 1,
+  "content": "Hello Nostr!",
+  "tags": []
+}</textarea>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="sendBtn" disabled>Send to Plugin</button>
+        <button class="btn-ghost" id="presetBtn">Load Preset</button>
+      </div>
+
+      <div>
+        <div class="section-label">Quick Presets</div>
+        <div class="btn-row" style="flex-wrap:wrap">
+          <button class="btn-ghost" onclick="loadPreset('text')">kind:1 text</button>
+          <button class="btn-ghost" onclick="loadPreset('meta')">kind:0 meta</button>
+          <button class="btn-ghost" onclick="loadPreset('reaction')">kind:7 reaction</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom: log -->
+  <div class="panel log-panel">
+    <div class="panel-header">
+      <span class="panel-title">Log</span>
+      <button class="clear-btn" onclick="clearLog()">Clear</button>
+    </div>
+    <div class="panel-body">
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let worker = null;
+let hostReady = false;
+let mockMode = false;
+let loadedPlugins = [];
+
+const presets = {
+  text: {
+    id: "abc123def456",
+    pubkey: "npub1testpubkey",
+    kind: 1,
+    content: "Hello Nostr! This is a test event.",
+    tags: []
+  },
+  meta: {
+    id: "meta000111",
+    pubkey: "npub1testpubkey",
+    kind: 0,
+    content: JSON.stringify({ name: "testuser", about: "A test account" }),
+    tags: []
+  },
+  reaction: {
+    id: "react999",
+    pubkey: "npub1testpubkey",
+    kind: 7,
+    content: "+",
+    tags: [["e", "abc123def456"], ["p", "npub1other"]]
+  }
+};
+
+// ─── DOM refs ────────────────────────────────────────────────────────────────
+const statusDot  = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const sendBtn    = document.getElementById('sendBtn');
+const logEl      = document.getElementById('log');
+const pluginList = document.getElementById('pluginList');
+
+// ─── Logging ─────────────────────────────────────────────────────────────────
+function log(type, tag, msg, json = null) {
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  entry.innerHTML = `
+    <span class="log-time">${time}</span>
+    <span class="log-tag">${tag}</span>
+    <span class="log-msg">${escHtml(msg)}${json ? `<div class="json-block">${escHtml(JSON.stringify(json, null, 2))}</div>` : ''}</span>
+  `;
+  logEl.appendChild(entry);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function clearLog() {
+  logEl.innerHTML = '';
+}
+
+// ─── Status ──────────────────────────────────────────────────────────────────
+function setStatus(state, text) {
+  statusDot.className = 'status-dot ' + state;
+  statusText.textContent = text;
+}
+
+// ─── Worker setup ────────────────────────────────────────────────────────────
+function initWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker('worker.js');
+  hostReady = true;
+  // sendBtn.disabled = false;
+}
+
+// ─── Mock mode ───────────────────────────────────────────────────────────────
+function enableMockMode() {
+  mockMode = true;
+  hostReady = true;
+  setStatus('ready', 'Mock Mode — active');
+  sendBtn.disabled = false;
+  log('ok', 'MOCK', 'Mock mode enabled — プラグインロジックをJSでシミュレートします');
+  log('info', 'MOCK', 'plugin.wasmをロードするとMock Pluginとして登録されます');
+}
+
+function mockCallPlugin(event) {
+  // プラグインのon_eventロジックをJSでシミュレート
+  const result = { ...event };
+  if (result.kind === 1) {
+    result.content = '[plugin] ' + result.content;
+  }
+  return result;
+}
+
+document.getElementById('pluginFile').addEventListener('change', async (e) => {
+  for (const file of e.target.files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    loadedPlugins.push({ name: file.name, bytes });
+
+    const item = document.createElement('div');
+    item.className = 'plugin-item';
+    item.textContent = `${file.name} (${bytes.length} bytes)`;
+    pluginList.appendChild(item);
+
+    log('ok', 'PLUGIN', `Loaded: ${file.name} (${bytes.length} bytes)`);
+
+    if (mockMode) {
+      log('info', 'MOCK', `${file.name} registered as mock plugin`);
+      sendBtn.disabled = false;
+    } else if (worker) {
+      // 実際のWorkerへの送信
+      worker.postMessage({ type: 'load_plugin', wasm: bytes });
+      log('info', 'HOST', `Sending ${file.name} to Worker...`);
+    }
+  }
+});
+
+document.getElementById('clearPluginsBtn').addEventListener('click', () => {
+  loadedPlugins = [];
+  pluginList.innerHTML = '';
+  log('info', 'SYS', 'Plugins cleared');
+  if (!hostReady) sendBtn.disabled = true;
+});
+
+document.getElementById('mockBtn').addEventListener('click', enableMockMode);
+
+// ─── Event sending ────────────────────────────────────────────────────────────
+sendBtn.addEventListener('click', () => {
+  const raw = document.getElementById('eventInput').value.trim();
+  let event;
+  try {
+    event = JSON.parse(raw);
+  } catch (err) {
+    log('err', 'ERR', 'Invalid JSON: ' + err.message);
+    return;
+  }
+
+  log('info', 'SEND', 'Sending event to plugin pipeline...', event);
+
+  if (mockMode) {
+    const t0 = performance.now();
+
+    if (loadedPlugins.length === 0) {
+      // プラグインなしでもパイプラインを通す
+      log('warn', 'MOCK', 'No plugins loaded — event passes through unchanged');
+      log('ok', 'RESULT', 'Event (unmodified):', event);
+      return;
+    }
+
+    // プラグインパイプラインをシミュレート
+    let current = { ...event };
+    loadedPlugins.forEach((p, i) => {
+      const before = { ...current };
+      current = mockCallPlugin(current);
+      log('plugin', `P[${i}]`, `${p.name}: content "${before.content}" → "${current.content}"`);
+    });
+
+    const elapsed = (performance.now() - t0).toFixed(3);
+    log('ok', 'RESULT', `Pipeline complete in ${elapsed}ms`, current);
+
+  } else if (worker) {
+    worker.postMessage({ type: 'on_event', event: raw });
+  } else {
+    log('err', 'ERR', 'No host loaded — use Mock Mode or load host.wasm');
+  }
+});
+
+// ─── Presets ─────────────────────────────────────────────────────────────────
+function loadPreset(name) {
+  document.getElementById('eventInput').value = JSON.stringify(presets[name], null, 2);
+  log('info', 'PRESET', `Loaded preset: ${name}`);
+}
+
+// ─── Drag & drop ─────────────────────────────────────────────────────────────
+['hostDrop', 'pluginDrop'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragover'); });
+  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('drop', e => {
+    e.preventDefault();
+    el.classList.remove('dragover');
+    const input = el.querySelector('input');
+    input.files = e.dataTransfer.files;
+    input.dispatchEvent(new Event('change'));
+  });
+});
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+setStatus('loading', 'Waiting for host.wasm...');
+log('info', 'SYS', 'Test harness ready');
+log('info', 'SYS', 'host.wasm: TinyGoでビルド → tinygo build -o host.wasm -target wasm ./host/');
+log('info', 'SYS', 'plugin.wasm: TinyGoでビルド → tinygo build -o plugin.wasm -target wasm ./plugin/');
+log('warn', 'SYS', 'Workerでのhost.wasm実行にはTinyGo付属のwasm_exec.jsが必要です');
+log('info', 'SYS', '今すぐテストするにはMock Modeを使ってください →');
+initWorker();
+</script>
+</body>
+</html>
