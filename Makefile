@@ -1,10 +1,10 @@
-.PHONY: dev build_plugin
+.PHONY: plugin_1
 
-dev: web/host.wasm build_plugin
-	serve web/
+plugin_1: web/public/host.wasm
+	tinygo build -o web/public/plugin_1.wasm -target wasi ./plugin_1/
 
-web/host.wasm:
-	tinygo build -o web/host.wasm -target wasm ./host/
+plugin_2: web/public/host.wasm
+	tinygo build -o web/public/plugin_2.wasm -target wasi ./plugin_2/
 
-build_plugin:
-	tinygo build -o web/plugin.wasm -target wasi ./plugin/
+web/public/host.wasm:
+	tinygo build -o web/public/host.wasm -target wasm ./host/
