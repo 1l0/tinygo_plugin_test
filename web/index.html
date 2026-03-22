@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nostr Plugin System — Test Harness</title>
+  <title>NIP-A5 Host</title>
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
 
 <header>
   <div class="status-dot loading" id="statusDot"></div>
-  <h1>Nostr Plugin Test Harness</h1>
+  <h1>NIP-A5 Host</h1>
   <span class="status-text" id="statusText">Worker initializing...</span>
 </header>
 
@@ -22,6 +22,11 @@
     </div>
     <div class="panel-body">
       <div>
+        <div class="section-label">Relay URL</div>
+        <input type="text" id="relayUrl" value="wss://relay.damus.io"
+          style="width:100%;box-sizing:border-box;padding:6px 8px;background:#1a1a2e;border:1px solid #333;color:#e0e0e0;border-radius:4px;font-size:13px">
+      </div>
+      <div style="margin-top:10px">
         <div class="section-label">Load plugin (.wasm)</div>
         <div class="file-drop" id="pluginDrop">
           <input type="file" id="pluginFile" accept=".wasm" multiple>
@@ -29,42 +34,25 @@
         </div>
         <div class="plugin-list" id="pluginList" style="margin-top:8px"></div>
       </div>
-      <div class="mock-note">
-        ⚠ host.wasmが手元にない場合は「Mock Mode」ボタンで疑似動作をテストできます
-      </div>
-      <div class="btn-row">
-        <button class="btn-ghost" id="mockBtn">Mock Mode</button>
-        <button class="btn-ghost" id="clearPluginsBtn">Clear Plugins</button>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn-ghost" id="clearBtn">Clear Plugins</button>
       </div>
     </div>
   </div>
 
-  <!-- Right: event sender -->
+  <!-- Right: run -->
   <div class="panel">
     <div class="panel-header">
-      <span class="panel-title">Event Sender</span>
+      <span class="panel-title">Run</span>
     </div>
     <div class="panel-body">
       <div>
-        <div class="section-label">Nostr Event JSON</div>
-        <textarea id="eventInput" spellcheck="false">{
-  "id": "abc123",
-  "pubkey": "npub1test",
-  "kind": 1,
-  "content": "Hello Nostr!",
-  "tags": []
-}</textarea>
+        <div class="section-label">params (JSON配列, 省略可)</div>
+        <textarea id="paramsInput" spellcheck="false" style="height:80px"
+          placeholder='例: [{"type":"public_key","value":"deadbeef..."}]'></textarea>
       </div>
       <div class="btn-row">
-        <button class="btn-primary" id="sendBtn" disabled>Send to Plugin</button>
-      </div>
-      <div>
-        <div class="section-label">Quick Presets</div>
-        <div class="btn-row" style="flex-wrap:wrap">
-          <button class="btn-ghost" onclick="loadPreset('text')">kind:1 text</button>
-          <button class="btn-ghost" onclick="loadPreset('meta')">kind:0 meta</button>
-          <button class="btn-ghost" onclick="loadPreset('reaction')">kind:7 reaction</button>
-        </div>
+        <button class="btn-primary" id="runBtn" disabled>Run Plugin</button>
       </div>
     </div>
   </div>

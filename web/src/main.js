@@ -2,38 +2,12 @@ import './style.css'
 
 // ─── State ───────────────────────────────────────────────────────────────────
 let worker = null
-let hostReady = false
-let mockMode = false
 let loadedPlugins = []
-
-const presets = {
-  text: {
-    id: 'abc123def456',
-    pubkey: 'npub1testpubkey',
-    kind: 1,
-    content: 'Hello Nostr! This is a test event.',
-    tags: [],
-  },
-  meta: {
-    id: 'meta000111',
-    pubkey: 'npub1testpubkey',
-    kind: 0,
-    content: JSON.stringify({ name: 'testuser', about: 'A test account' }),
-    tags: [],
-  },
-  reaction: {
-    id: 'react999',
-    pubkey: 'npub1testpubkey',
-    kind: 7,
-    content: '+',
-    tags: [['e', 'abc123def456'], ['p', 'npub1other']],
-  },
-}
 
 // ─── DOM refs ────────────────────────────────────────────────────────────────
 const statusDot  = document.getElementById('statusDot')
 const statusText = document.getElementById('statusText')
-const sendBtn    = document.getElementById('sendBtn')
+const runBtn     = document.getElementById('runBtn')
 const logEl      = document.getElementById('log')
 const pluginList = document.getElementById('pluginList')
 
@@ -56,7 +30,6 @@ function escHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-// ─── Status ──────────────────────────────────────────────────────────────────
 function setStatus(state, text) {
   statusDot.className = 'status-dot ' + state
   statusText.textContent = text
@@ -65,41 +38,42 @@ function setStatus(state, text) {
 // ─── Worker ──────────────────────────────────────────────────────────────────
 function initWorker() {
   if (worker) worker.terminate()
-  // worker.js は public/ に置いてあるのでルートパスで参照
   worker = new Worker('/worker.js')
-  hostReady = false
 
   worker.onmessage = (e) => {
     const msg = e.data
     switch (msg.type) {
       case 'ready':
-        hostReady = true
         setStatus('ready', 'Host ready')
         addLog('ok', 'HOST', 'host.wasm ready')
         break
       case 'load_plugin_ok':
         setStatus('ready', `Plugin[${msg.index}] loaded`)
-        sendBtn.disabled = false
-        addLog('ok', 'HOST', `Plugin[${msg.index}] loaded successfully`)
+        runBtn.disabled = false
+        addLog('ok', 'HOST', `Plugin[${msg.index}] loaded — relay接続待機中`)
         break
       case 'load_plugin_error':
+        setStatus('error', 'Plugin load failed')
         addLog('err', 'HOST', 'Plugin load error: ' + msg.error)
         break
-      case 'on_event_ok': {
-        let parsed
-        try { parsed = JSON.parse(msg.event) } catch (_) { parsed = msg.event }
-        addLog('ok', 'RESULT', 'Pipeline result:', parsed)
+      case 'run_plugin_ok':
+        addLog('ok', 'HOST', `Plugin[${msg.index}] run() called — イベント待機中...`)
         break
-      }
-      case 'on_event_error':
-        addLog('err', 'HOST', 'on_event error: ' + msg.error)
+      case 'run_plugin_error':
+        addLog('err', 'HOST', 'run() error: ' + msg.error)
+        break
+      case 'nip_a5_display':
+        addLog('ok', 'DISPLAY', 'event:', msg.event)
+        break
+      case 'nip_a5_log':
+        addLog('info', 'PLUGIN', msg.message)
         break
       case 'init_host_error':
         setStatus('error', 'host.wasm load failed')
         addLog('err', 'HOST', 'host.wasm load failed: ' + msg.error)
         break
       default:
-        addLog('host', 'HOST', JSON.stringify(msg))
+        addLog('info', 'HOST', JSON.stringify(msg))
     }
   }
 
@@ -109,23 +83,7 @@ function initWorker() {
   }
 }
 
-// ─── Mock mode ───────────────────────────────────────────────────────────────
-function enableMockMode() {
-  mockMode = true
-  hostReady = true
-  setStatus('ready', 'Mock Mode — active')
-  sendBtn.disabled = false
-  addLog('ok', 'MOCK', 'Mock mode enabled — プラグインロジックをJSでシミュレートします')
-  addLog('info', 'MOCK', 'plugin.wasmをロードするとMock Pluginとして登録されます')
-}
-
-function mockCallPlugin(event) {
-  const result = { ...event }
-  if (result.kind === 1) result.content = '[plugin] ' + result.content
-  return result
-}
-
-// ─── Plugin file input ───────────────────────────────────────────────────────
+// ─── Plugin loader ────────────────────────────────────────────────────────────
 document.getElementById('pluginFile').addEventListener('change', async (e) => {
   for (const file of e.target.files) {
     const bytes = new Uint8Array(await file.arrayBuffer())
@@ -138,84 +96,52 @@ document.getElementById('pluginFile').addEventListener('change', async (e) => {
 
     addLog('ok', 'PLUGIN', `Loaded: ${file.name} (${bytes.length} bytes)`)
 
-    if (mockMode) {
-      addLog('info', 'MOCK', `${file.name} registered as mock plugin`)
-      sendBtn.disabled = false
-    } else if (worker) {
-      worker.postMessage({ type: 'load_plugin', wasm: bytes })
-      addLog('info', 'HOST', `Sending ${file.name} to Worker...`)
+    if (worker) {
+      const relayUrl = document.getElementById('relayUrl').value.trim() || 'wss://relay.damus.io'
+      worker.postMessage({ type: 'load_plugin', wasm: bytes, relay_url: relayUrl })
+      addLog('info', 'HOST', `Sending ${file.name} to Worker (relay: ${relayUrl})...`)
     }
   }
 })
 
-document.getElementById('clearPluginsBtn').addEventListener('click', () => {
+document.getElementById('clearBtn').addEventListener('click', () => {
   loadedPlugins = []
   pluginList.innerHTML = ''
+  runBtn.disabled = true
   addLog('info', 'SYS', 'Plugins cleared')
-  if (!hostReady) sendBtn.disabled = true
 })
 
-document.getElementById('mockBtn').addEventListener('click', enableMockMode)
-
-// ─── Event sending ────────────────────────────────────────────────────────────
-sendBtn.addEventListener('click', () => {
-  const raw = document.getElementById('eventInput').value.trim()
-  let event
-  try {
-    event = JSON.parse(raw)
-  } catch (err) {
-    addLog('err', 'ERR', 'Invalid JSON: ' + err.message)
-    return
-  }
-
-  addLog('info', 'SEND', 'Sending event to plugin pipeline...', event)
-
-  if (mockMode) {
-    const t0 = performance.now()
-    if (loadedPlugins.length === 0) {
-      addLog('warn', 'MOCK', 'No plugins loaded — event passes through unchanged')
-      addLog('ok', 'RESULT', 'Event (unmodified):', event)
+// ─── Run ──────────────────────────────────────────────────────────────────────
+runBtn.addEventListener('click', () => {
+  if (!worker) return
+  const paramsRaw = document.getElementById('paramsInput').value.trim()
+  let params = []
+  if (paramsRaw) {
+    try { params = JSON.parse(paramsRaw) } catch (err) {
+      addLog('err', 'ERR', 'Invalid params JSON: ' + err.message)
       return
     }
-    let current = { ...event }
-    loadedPlugins.forEach((p, i) => {
-      const before = { ...current }
-      current = mockCallPlugin(current)
-      addLog('plugin', `P[${i}]`, `${p.name}: content "${before.content}" → "${current.content}"`)
-    })
-    addLog('ok', 'RESULT', `Pipeline complete in ${(performance.now() - t0).toFixed(3)}ms`, current)
-  } else if (worker) {
-    worker.postMessage({ type: 'on_event', event: raw })
-  } else {
-    addLog('err', 'ERR', 'No host loaded — use Mock Mode or load host.wasm')
   }
+  worker.postMessage({ type: 'run_plugin', params: JSON.stringify(params) })
+  addLog('info', 'HOST', 'run() called', params.length ? params : undefined)
 })
 
-// ─── Presets ─────────────────────────────────────────────────────────────────
-window.loadPreset = (name) => {
-  document.getElementById('eventInput').value = JSON.stringify(presets[name], null, 2)
-  addLog('info', 'PRESET', `Loaded preset: ${name}`)
-}
-
-window.clearLog = () => { logEl.innerHTML = '' }
-
 // ─── Drag & drop ─────────────────────────────────────────────────────────────
-const pluginDrop = document.getElementById('pluginDrop')
-pluginDrop.addEventListener('dragover', (e) => { e.preventDefault(); pluginDrop.classList.add('dragover') })
-pluginDrop.addEventListener('dragleave', () => pluginDrop.classList.remove('dragover'))
-pluginDrop.addEventListener('drop', (e) => {
+const dropZone = document.getElementById('pluginDrop')
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover') })
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'))
+dropZone.addEventListener('drop', (e) => {
   e.preventDefault()
-  pluginDrop.classList.remove('dragover')
-  const input = pluginDrop.querySelector('input')
+  dropZone.classList.remove('dragover')
+  const input = dropZone.querySelector('input')
   input.files = e.dataTransfer.files
   input.dispatchEvent(new Event('change'))
 })
 
+window.clearLog = () => { logEl.innerHTML = '' }
+
 // ─── Init ─────────────────────────────────────────────────────────────────────
 setStatus('loading', 'Waiting for host.wasm...')
-addLog('info', 'SYS', 'Test harness ready')
-addLog('info', 'SYS', 'host.wasm: tinygo build -o public/host.wasm -target wasm ./host/')
-addLog('info', 'SYS', 'plugin.wasm: tinygo build -o public/plugin.wasm -target wasi ./plugin/')
-addLog('warn', 'SYS', 'Workerでのhost.wasm実行にはTinyGo付属のwasm_exec.jsが必要です')
-addLog('info', 'SYS', '今すぐテストするにはMock Modeを使ってください →')
+addLog('info', 'SYS', 'NIP-A5 host ready')
+addLog('info', 'SYS', 'make host && make plugin_nip_a5')
 initWorker()
