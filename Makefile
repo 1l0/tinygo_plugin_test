@@ -6,6 +6,9 @@ host: web/public/wasm_exec.js
 web/public/wasm_exec.js :
 	cp $(tinygo env TINYGOROOT)/targets/wasm_exec.js web/public/
 
+run:
+	cd web && npm run dev
+
 plugins: plugin_1 plugin_2 plugin_3
 
 plugin_1: host
